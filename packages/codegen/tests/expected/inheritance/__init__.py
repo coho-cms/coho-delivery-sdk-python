@@ -91,22 +91,12 @@ shape: runtime.Shape = {
     ),
     "block": runtime.TypeShape(
         model=Block,
-        always={
-            "heading": "",
-        },
     ),
     "quoteBlock": runtime.TypeShape(
         model=QuoteBlock,
-        always={
-            "heading": "",
-            "quote": "",
-        },
     ),
     "textBlock": runtime.TypeShape(
         model=TextBlock,
-        always={
-            "heading": "",
-        },
     ),
 }
 """What the runtime needs to build each type: its model, its links, the fields it always has, and the components each repeater holds."""

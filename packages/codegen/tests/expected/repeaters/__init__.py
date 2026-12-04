@@ -36,24 +36,12 @@ shape: runtime.Shape = {
     ),
     "callout": runtime.TypeShape(
         model=Callout,
-        always={
-            "tone": "",
-            "body": "",
-        },
     ),
     "citation": runtime.TypeShape(
         model=Citation,
-        always={
-            "authors": "",
-            "year": 0,
-            "title": "",
-        },
     ),
     "quote": runtime.TypeShape(
         model=Quote,
-        always={
-            "text": "",
-        },
     ),
 }
 """What the runtime needs to build each type: its model, its links, the fields it always has, and the components each repeater holds."""

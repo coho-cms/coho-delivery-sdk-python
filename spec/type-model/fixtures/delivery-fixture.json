@@ -1,10 +1,10 @@
 {
-  "irVersion": "1.7",
+  "irVersion": "1.8",
   "source": {
     "project": "01920000-0000-7000-8000-00000000c0b1",
     "ref": "v0.0.1",
     "immutable": true,
-    "schemaHash": "sha256:ed868aed4b308ab4aba412cf98fbaef3ba005e0fd5d25173f11eb17015242d90"
+    "schemaHash": "sha256:d42f63fc85f0af5ad8aeaa6a88edc577eb9f1509d364a6a33ae2631af1658b7f"
   },
   "types": {
     "article": {
@@ -356,6 +356,32 @@
           "required": false,
           "localized": false,
           "sortable": false
+        },
+        {
+          "id": "image",
+          "name": "image",
+          "kind": "asset",
+          "presence": "maybe",
+          "required": false,
+          "localized": false,
+          "sortable": false,
+          "many": false,
+          "accept": [
+            "image/*"
+          ]
+        },
+        {
+          "id": "related",
+          "name": "related",
+          "kind": "reference",
+          "presence": "maybe",
+          "required": false,
+          "localized": false,
+          "sortable": false,
+          "many": false,
+          "of": [
+            "article"
+          ]
         }
       ]
     }

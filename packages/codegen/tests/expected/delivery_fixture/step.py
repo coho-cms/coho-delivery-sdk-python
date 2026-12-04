@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field
 
 import coho_delivery_sdk as runtime
+
+if TYPE_CHECKING:
+    from .article import Article
 
 
 class Step(runtime.ItemBase):
@@ -19,3 +22,9 @@ class Step(runtime.ItemBase):
 
     minutes: int | None = None
     """minutes"""
+
+    image: runtime.Asset | None = None
+    """image. Accepts image/*. None where the asset it linked is gone."""
+
+    related: runtime.Linked[Article] | None = None
+    """related"""

@@ -272,9 +272,9 @@ class _Pass:
         self, entry: Entry, field: str, index: int, item: Any, components: tuple[str, ...]
     ) -> ItemBase | None:
         """
-        One item of the repeater at `field`, or None when it is left out. Its own repeaters
-        are built the same way, through `fields`, so the recursion goes as deep as the data
-        does and no deeper: delivery nests items 5 deep at most.
+        One item of the repeater at `field`, or None when it is left out. Its own links and
+        repeaters are followed and built the same way, through `fields`, so the recursion goes
+        as deep as the data does and no deeper: delivery nests items 5 deep at most.
         """
         h = self.h
         component = item.get("_type") if isinstance(item, dict) else None
@@ -306,6 +306,13 @@ class _Pass:
             assert isinstance(validated, ItemBase)
             return validated
         except ValidationError as error:
+            # A required field the item lacks is not checked, as in the TypeScript SDK: the item is
+            # kept as delivery sent it, with that field absent. Any other value its model refuses
+            # leaves the item out.
+            if all(problem["type"] == "missing" for problem in error.errors()):
+                kept = model.model_construct(**out)
+                assert isinstance(kept, ItemBase)
+                return kept
             h.report(
                 "invalid-value",
                 entry,

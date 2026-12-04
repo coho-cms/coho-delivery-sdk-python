@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 from typing import Literal
 
 from pydantic import Field
@@ -12,6 +13,7 @@ from coho_delivery_sdk import (
     AsyncContentClient,
     ContentClient,
     ContentConfig,
+    Entry,
     EntryGraph,
     HydratedEntry,
     Issue,
@@ -43,6 +45,23 @@ class Step(runtime.ItemBase):
     type: Literal["step"] = Field(alias="_type")
     label: str | None = None
     minutes: int | None = None
+    image: runtime.Asset | None = None
+    related: runtime.Linked[Article] | None = None
+
+
+class Inner(runtime.ItemBase):
+    type: Literal["inner"] = Field(alias="_type")
+    related: list[runtime.Linked[Article]] = []
+
+
+class Outer(runtime.ItemBase):
+    type: Literal["outer"] = Field(alias="_type")
+    inner: list[Inner] = []
+
+
+class Page(runtime.EntryBase):
+    type: Literal["page"] = Field(alias="_type")
+    sections: list[Outer] = []
 
 
 class Figure(runtime.EntryBase):
@@ -65,8 +84,11 @@ SHAPE: runtime.Shape = {
         model=Article, links={"related": Link(many=True, targets=("article",))}, always={"rank": 0}
     ),
     "figure": TypeShape(model=Figure, items={"sources": ("citation",), "steps": ("step",)}),
-    "citation": TypeShape(model=Citation, always={"title": ""}),
-    "step": TypeShape(model=Step),
+    "citation": TypeShape(model=Citation),
+    "step": TypeShape(model=Step, links={"related": Link(many=False, targets=("article",))}),
+    "page": TypeShape(model=Page, items={"sections": ("outer",)}),
+    "outer": TypeShape(model=Outer, items={"inner": ("inner",)}),
+    "inner": TypeShape(model=Inner, links={"related": Link(many=True, targets=("article",))}),
 }
 
 C1, C2, C3, MISSING = (
@@ -210,6 +232,21 @@ def test_repeater_items_are_their_components_and_an_unknown_one_is_left_out() ->
     assert {i.kind for i in found} == {"unknown-item"}
 
 
+def test_an_item_missing_a_required_field_is_kept_as_delivery_sent_it_and_not_reported() -> None:
+    found, on_issue = issues()
+    nested = copy.deepcopy(graph("entry-with-repeater"))
+    [figure_id] = nested["roots"]
+    del nested["entries"][figure_id]["fields"]["sources"][0]["title"]
+
+    [figure] = hydrate(nested, SHAPE, on_issue)
+
+    assert isinstance(figure, Figure)
+    assert len(figure.sources) == 2
+    assert isinstance(figure.sources[0], Citation) and figure.sources[0].id
+    assert not hasattr(figure.sources[0], "title")
+    assert found == []
+
+
 def test_a_localized_item_field_is_left_out_where_untranslated_and_lists_are_values() -> None:
     found, on_issue = issues()
     [figure] = hydrate(graph("entry-with-localized-items"), SHAPE, on_issue)
@@ -218,6 +255,77 @@ def test_a_localized_item_field_is_left_out_where_untranslated_and_lists_are_val
     assert [(step.label, step.minutes) for step in figure.steps] == [("Messen", 5), (None, 2)]
     assert figure.keywords == []
     assert figure.sizes == [3, 5]
+    assert found == []
+
+
+def test_an_items_asset_and_reference_are_embedded_and_followed_as_an_entrys_are() -> None:
+    """The recording: a reference in each step, followed to depth 1, and an asset, one of them gone."""
+    figure_id = "00000000-0000-7000-8000-0000000000f4"
+    found, on_issue = issues()
+    replay = Replay()
+    content = ContentClient(
+        ContentConfig(
+            ReleasedConfig(url="https://delivery.test", project="p1", key=KEY), ref="v0.0.1"
+        ),
+        SHAPE,
+        http_client=replay.client(),
+        on_issue=on_issue,
+    )
+    figure = content.type("figure").by_id(figure_id, depth=1)
+
+    assert isinstance(figure, Figure)
+    assert "depth=1" in replay.calls[0].url
+    first, second = figure.steps
+    # chain-1 is at depth 1, so it is an entry; the chain-2 it links to is past the depth.
+    assert isinstance(first.related, Article) and first.related.slug == "chain-1"
+    assert first.related.related == [Unresolved.model_validate({"_id": C2, "_unresolved": "depth"})]
+    assert second.related == Unresolved.model_validate({"_id": MISSING, "_unresolved": "absent"})
+
+    recorded = graph("entry-with-item-links")["entries"][figure_id]["fields"]["steps"][0]["image"]
+    assert first.image is not None and first.image.url == recorded["url"]
+    assert second.image is None
+    assert found == []
+
+
+def test_an_item_inside_an_item_follows_its_reference_and_a_cycle_through_an_item_is_a_stub() -> (
+    None
+):
+    page_id, outer_id, inner_id = (
+        f"00000000-0000-7000-8000-0000000000{end}" for end in ("d1", "a7", "b7")
+    )
+    base = graph("entry-by-slug-depth-1")
+    page: Entry = {
+        "id": page_id,
+        "slug": "page-1",
+        "type": "page",
+        "fields": {
+            "sections": [
+                {
+                    "_id": outer_id,
+                    "_type": "outer",
+                    "inner": [{"_id": inner_id, "_type": "inner", "related": [C1, page_id]}],
+                }
+            ]
+        },
+    }
+    # Chain-1 and chain-2 are as the recording delivers them, so chain-2's links are the recording's.
+    nested: EntryGraph = {
+        **base,
+        "roots": [page_id],
+        "entries": {page_id: page, C1: base["entries"][C1], C2: base["entries"][C2]},
+    }
+    found, on_issue = issues()
+
+    [root] = hydrate(nested, SHAPE, on_issue)
+
+    assert isinstance(root, Page)
+    [outer] = root.sections
+    assert isinstance(outer, Outer)
+    [inner] = outer.inner
+    # Followed through two levels of items to the entry, and the link back to the page being built is a cycle.
+    first, back = inner.related
+    assert isinstance(first, Article) and first.slug == "chain-1"
+    assert back == Unresolved.model_validate({"_id": page_id, "_unresolved": "cycle"})
     assert found == []
 
 

@@ -802,6 +802,8 @@ def _shape(
     if not types and not components:
         return ["shape: runtime.Shape = {}", doc]
     lines = ["shape: runtime.Shape = {"]
+    # Only an entry's required fields are checked, as in the TypeScript SDK: an item's are not.
+    content = {each["slug"] for each in types}
     for each in [*types, *components]:
         links = [
             f"{_literal(f['id'])}: runtime.Link(many={f.get('many', False)}{_targets(f, context)}),"
@@ -811,7 +813,7 @@ def _shape(
         always = [
             f"{_literal(f['id'])}: {_always(f)},"
             for f in each["fields"]
-            if f["presence"] == "always"
+            if f["presence"] == "always" and each["slug"] in content
         ]
         items = [
             f"{_literal(f['id'])}: {_tuple(family.concrete(slug for slug in f.get('of', []) if names.has(slug)))},"

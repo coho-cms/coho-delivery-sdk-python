@@ -43,9 +43,6 @@ shape: runtime.Shape = {
     ),
     "localeMenuItem": runtime.TypeShape(
         model=LocaleMenuItem,
-        always={
-            "label": "",
-        },
         items={
             "children": ("localeMenuItem",),
         },
